@@ -48,6 +48,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0 24px;font-size:16px}th{fo
 .venta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;width:100%;text-align:left;background:none;border-radius:0;border-bottom:1px solid var(--line);font-weight:400;padding:12px 0;justify-content:stretch}
 .pago{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.pago button{border:2px solid var(--line);min-height:52px}.pago .efectivo[aria-pressed=true]{background:#1d7a3e;border-color:#1d7a3e;color:#fff}.pago .yape[aria-pressed=true]{background:#742384;border-color:#742384;color:#fff}
 .dosp{grid-template-columns:repeat(2,minmax(0,1fr))}.dosp .num{font-size:24px}
+dialog form.qr{justify-items:center;text-align:center;gap:10px}.qr .monto{font-size:44px}.qr img{width:min(100%,380px,56dvh);height:auto;border-radius:14px;background:#fff}.qr .pri{width:100%}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}nav div{max-width:640px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 nav a{padding:13px 4px 15px;text-align:center;text-decoration:none;color:var(--soft);font-weight:600;border-top:4px solid transparent}nav a[aria-current]{color:var(--act);border-color:var(--act)}
 dialog{border:0;border-radius:18px;padding:20px 18px;width:min(480px,calc(100vw - 20px));max-height:92dvh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#1b0a0ecc}
@@ -70,6 +71,7 @@ dialog form{display:grid;gap:16px}.dos{display:grid;grid-template-columns:repeat
  <div class="tit"><h2>Mi inventario</h2><button class="pri" data-a="nuevo">Agregar producto</button></div>
  <div id="invSum"></div><input id="busca" type="search" placeholder="Buscar" aria-label="Buscar producto" hidden><div id="lista"></div>
  <label style="margin-top:34px">Mi número de Yape<input id="miYape" type="tel" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="9 dígitos"></label><p class="s" style="margin-top:4px">Sale en pantalla cuando marcas Yape, para mostrárselo al cliente.</p>
+ <p style="font-weight:600;margin-top:18px">Mi QR de Yape</p><p class="s">Elige la captura de tu QR; se recorta sola y queda solo en este teléfono.</p><div class="fotos" id="qrV" style="margin-top:8px"></div><div class="chips"><label class="btn"><input class="file" type="file" id="fQR" accept="image/*"><span id="qrT">Elegir mi QR</span></label></div>
  <div class="tit" style="margin-top:34px;margin-bottom:6px"><h2 style="font-size:19px">Copia de seguridad</h2></div><p class="s">Todo se guarda solo en este teléfono. Saca una copia al terminar cada noche y mándatela por WhatsApp.</p>
  <div class="chips"><button data-a="copia">Guardar copia</button><label class="btn"><input class="file" type="file" id="restaura" accept=".json,application/json"><span>Recuperar copia</span></label></div></div></section>
 
@@ -77,5 +79,5 @@ dialog form{display:grid;gap:16px}.dos{display:grid;grid-template-columns:repeat
 </main>
 <nav aria-label="Secciones"><div><a href="#vender">Vender</a><a href="#inventario">Inventario</a><a href="#ventas">Ventas</a></div></nav>
 <dialog id="dlg"></dialog>
-<script type="module" src="app.js?v=20261224a"></script>
+<script type="module" src="app.js?v=20261224b"></script>
 </body></html>
