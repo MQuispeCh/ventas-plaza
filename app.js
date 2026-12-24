@@ -15,6 +15,17 @@ async function tx(modo,fn){const b=await bd;return new Promise((ok,no)=>{const t
 async function poner(c,o){(c==='ventas'?V:P)[o.id]=o;pintar();try{await tx('readwrite',t=>{t.objectStore(c).put(o)})}catch{avisar('No se pudo guardar en el teléfono. Revisa si tienes espacio libre.',0)}}
 async function quitar(c,id){delete(c==='ventas'?V:P)[id];pintar();try{await tx('readwrite',t=>{t.objectStore(c).delete(id)})}catch{avisar('No se pudo borrar.',0)}}
 
+async function ponerVentas(l,borrar=[]){for(const v of l)V[v.id]=v;for(const id of borrar)delete V[id];pintar();try{await tx('readwrite',t=>{const s=t.objectStore('ventas');l.forEach(v=>s.put(v));borrar.forEach(id=>s.delete(id))})}catch{avisar('No se pudo guardar en el teléfono. Revisa si tienes espacio libre.',0)}}
+
+/* ---- cuentas: todo lo que lleva un mismo cliente se cobra junto ---- */
+let abierta='',ultima='';try{abierta=localStorage.getItem('cuenta')||'';ultima=localStorage.getItem('ultima')||''}catch{}
+const fijar=(a,u)=>{abierta=a;ultima=u;try{localStorage.setItem('cuenta',a);localStorage.setItem('ultima',u)}catch{}};
+const ctaDe=v=>v.cuenta||v.id;// las ventas antiguas son una cuenta cada una
+const lineas=k=>k?Object.values(V).filter(v=>ctaDe(v)===k).sort((a,b)=>a.at-b.at):[];
+const total=l=>l.reduce((a,v)=>a+v.cant*v.precio,0);
+const pagoDe=l=>l.length&&PAGOS[l[0].pago]&&l.every(v=>v.pago===l[0].pago)?l[0].pago:'';
+const agrupar=vs=>{const m=new Map;for(const v of vs){const k=ctaDe(v);m.has(k)?m.get(k).push(v):m.set(k,[v])}return[...m]};
+
 /* ---- reconocer fotos en el teléfono ---- */
 let ojoP=null;
 const ojo=()=>ojoP??=(async()=>{const{ImageEmbedder}=await import('./lib/vision_bundle.mjs');const u=f=>new URL('lib/'+f,document.baseURI).href;
@@ -46,7 +57,7 @@ async function recortarQR(f){const u=URL.createObjectURL(f);try{const i=new Imag
   const e=Math.min(1,720/R[2]),o=document.createElement('canvas');o.width=Math.round(R[2]*e);o.height=Math.round(R[3]*e);o.getContext('2d').drawImage(i,...R,0,0,o.width,o.height);return o.toDataURL('image/png')}finally{URL.revokeObjectURL(u)}}
 const verQR=()=>{$('qrV').innerHTML=miQR?`<img src="${h(miQR)}" alt="Tu QR guardado">`:'';$('qrT').textContent=miQR?'Cambiar mi QR':'Elegir mi QR'};
 const verYape=()=>miYape.replace(/(\d{3})(?=\d)/g,'$1 ');
-const porPago=vs=>{const o={efectivo:0,yape:0,falta:0,n:0};for(const v of vs){const m=v.cant*v.precio;if(PAGOS[v.pago])o[v.pago]+=m;else{o.falta+=m;o.n++}}return o};
+const porPago=vs=>{const o={efectivo:0,yape:0,falta:0,n:0},f=new Set;for(const v of vs){const m=v.cant*v.precio;if(PAGOS[v.pago])o[v.pago]+=m;else{o.falta+=m;f.add(ctaDe(v))}}o.n=f.size;return o};
 
 /* ---- cálculos ---- */
 const vendidos=()=>{const m={};for(const v of Object.values(V))m[v.pid]=(m[v.pid]||0)+v.cant;return m};
@@ -62,14 +73,19 @@ function pintar(){vender();inventario();ventas()}
 function vender(){
  const r=resumir(Object.values(V).filter(v=>diaDe(v.at)===diaDe(Date.now()))),pl=prods(),vd=vendidos();
  $('hTotal').textContent=soles(r.t);$('hGan').textContent=soles(r.g);
- cards=cards.filter(c=>c.leyendo||c.pregunta||V[c.vid]);
- $('cards').innerHTML=cards.map(c=>{const v=V[c.vid];let x='';
-  if(c.leyendo)x='<p><b>Reconociendo…</b></p>';
-  else if(c.pregunta){const l=(c.todos?[...c.ops,...pl.map(p=>p.id).filter(i=>!c.ops.includes(i))]:c.ops).filter(i=>P[i]);
+ const L=lineas(abierta),U=lineas(ultima);cards=cards.filter(c=>c.leyendo||c.pregunta||V[c.vid]&&ctaDe(V[c.vid])===abierta);
+ const espera=cards.filter(c=>c.leyendo||c.pregunta).map(c=>{let x='<p><b>Reconociendo…</b></p>';
+  if(!c.leyendo){const l=(c.todos?[...c.ops,...pl.map(p=>p.id).filter(i=>!c.ops.includes(i))]:c.ops).filter(i=>P[i]);
    x=`<p><b>${h(c.pregunta)}</b></p><div class="chips">${l.map(i=>`<button class="op" data-a="elegir" data-c="${c.id}" data-p="${i}">${P[i].foto?`<img src="${h(P[i].foto)}" alt="">`:''}${h(P[i].nombre)}</button>`).join('')}${!c.todos&&pl.length>l.length?`<button data-a="todos" data-c="${c.id}">Es otro</button>`:''}<button data-a="crear" data-c="${c.id}">Producto nuevo</button><button class="txt" data-a="soltar" data-c="${c.id}">Descartar</button></div>`}
-  else if(v){const q=P[v.pid]?P[v.pid].llevo-(vd[v.pid]||0):null;
-   x=`<p class="s">Venta guardada, ${h(hora(v.at))}</p><div class="it"><b>${h(v.nombre)}</b><span class="step"><button data-a="menos" data-c="${c.id}" aria-label="Quitar uno">−</button><span class="num">${v.cant}</span><button data-a="mas" data-c="${c.id}" aria-label="Sumar uno">+</button></span></div><p class="${q!=null&&q<=3?'ojo':'s'}">${soles(v.cant*v.precio)}${q==null?'':q<0?'. Vendiste más de los que anotaste':q===0?'. Se acabó':'. Quedan '+q}</p>${v.pago?'':'<p style="margin-top:8px"><b>¿Cómo te pagó?</b></p>'}<div class="pago" role="group" aria-label="Forma de pago">${Object.entries(PAGOS).map(([k,t])=>`<button class="${k}" data-a="pagar" data-c="${c.id}" data-m="${k}" aria-pressed="${v.pago===k}">${t}</button>`).join('')}</div>${v.pago==='yape'&&miYape?`<p style="margin-top:8px">Que yapee ${soles(v.cant*v.precio)} al <b class="num" style="font-size:20px">${h(verYape())}</b></p>`:''}${v.pago==='yape'&&miQR?`<button class="pri" style="width:100%;margin-top:8px" data-a="qr" data-v="${v.id}">Mostrar mi QR</button>`:''}<div class="chips">${c.q?`<button data-a="noera" data-c="${c.id}">No era este</button>`:''}<button data-a="editarV" data-v="${v.id}">Precio</button><button data-a="deshacer" data-c="${c.id}">Deshacer</button></div>`}
   return`<div class="card ${c.foto?'':'nf'}">${c.foto?`<img src="${h(c.foto)}" alt="Foto de la venta">`:''}<div>${x}</div></div>`}).join('');
+ const cuenta=L.length?`<div class="cuenta"><h2>Cuenta del cliente</h2>${L.map(v=>{const c=cards.find(x=>x.vid===v.id),f=c?.foto||P[v.pid]?.foto,q=P[v.pid]?P[v.pid].llevo-(vd[v.pid]||0):null;
+  return`<div class="card ${f?'':'nf'}">${f?`<img src="${h(f)}" alt="">`:''}<div><div class="it"><b>${h(v.nombre)}</b><span class="step"><button data-a="menos" data-v="${v.id}" aria-label="Quitar uno" ${v.cant<2?'disabled':''}>−</button><span class="num">${v.cant}</span><button data-a="mas" data-v="${v.id}" aria-label="Sumar uno">+</button></span></div><p class="${q!=null&&q<=3?'ojo':'s'}">${soles(v.cant*v.precio)}${q==null?'':q<0?'. Vendiste más de los que anotaste':q===0?'. Se acabó':'. Quedan '+q}</p><div class="chips" style="margin-top:4px"><button class="txt" data-a="quitarL" data-v="${v.id}">Quitar</button>${c?.q&&!c.pregunta?`<button class="txt" data-a="noera" data-c="${c.id}">No era este</button>`:''}</div></div></div>`}).join('')}
+  <div class="total"><span>Total</span><span class="num">${soles(total(L))}</span></div>
+  <div class="pago" role="group" aria-label="Forma de pago">${Object.entries(PAGOS).map(([k,t])=>`<button class="${k}" data-a="pagar" data-m="${k}" aria-pressed="${pagoDe(L)===k}">${t}</button>`).join('')}</div>
+  <p class="s" style="margin-top:8px">¿Lleva algo más? Tómale foto y se suma aquí. Al tocar cómo paga, se cierra la cuenta.</p>
+  <div class="chips"><button data-a="editarC" data-k="${h(abierta)}">Cambiar precio</button><button data-a="otro">${pagoDe(L)?'Cerrar cuenta':'Cobrar después'}</button></div></div>`:'';
+ const pg=pagoDe(U),hecha=U.length?`<div class="hecha"><p><b>${pg?`Cobrado ${soles(total(U))} ${pg==='yape'?'por Yape':'en efectivo'}`:`Falta cobrar ${soles(total(U))}`}</b></p><p class="s">${U.map(v=>h(v.cant+' '+v.nombre)).join(', ')}</p><div class="chips">${pg==='yape'&&miQR?`<button data-a="qr" data-k="${h(ultima)}">Mostrar mi QR</button>`:''}${L.length?'':`<button data-a="corregir">${pg?'Corregir':'Cobrar'}</button>`}</div></div>`:'';
+ $('cards').innerHTML=espera+cuenta+hecha;
  $('rapido').innerHTML=pl.length?`<h2 style="font-size:20px">Vender sin foto</h2><div class="chips">${pl.map(p=>`<button class="rap ${p.foto?'':'nf'}" data-a="tocar" data-p="${p.id}">${p.foto?`<img src="${h(p.foto)}" alt="">`:''}${h(p.nombre)}</button>`).join('')}</div>`
  :'<div class="vacio"><h2>Primero agrega lo que vendes</h2><p>Por cada producto: 3 fotos, cuántos llevas, cuánto te costó y a cuánto lo vendes.</p><button class="pri" data-a="nuevo">Agregar mi primer producto</button></div>';
 }
@@ -86,16 +102,16 @@ function ventas(){
  if(!ks.length){$('dias').innerHTML='<div class="vacio"><p>Cuando vendas algo, aquí verás cuánto hiciste cada día.</p></div>';$('detalle').innerHTML='';return}
  if(!d[diaSel])diaSel=ks[0];const R=Object.fromEntries(ks.map(k=>[k,resumir(d[k])])),mx=Math.max(1,...ks.map(k=>R[k].t));
  $('dias').innerHTML=ks.map(k=>`<button class="dia" data-a="dia" data-d="${k}" aria-pressed="${k===diaSel}"><b>${h(nomDia(k))}</b><b>${soles(R[k].t)}</b><i style="width:${R[k].t/mx*100}%"></i></button>`).join('')+'<p class="s">Lo vendido hasta las 5 a. m. cuenta para la noche anterior.</p>';
- const vs=d[diaSel].sort((a,b)=>b.at-a.at),r=R[diaSel],g=porPago(vs);
+ const vs=d[diaSel].sort((a,b)=>b.at-a.at),r=R[diaSel],g=porPago(vs),cs=agrupar(vs);
  $('detalle').innerHTML=`<h2>${h(nomDia(diaSel,1))}</h2><div class="sum"><div><p class="s">Vendiste</p><p class="num">${soles(r.t)}</p></div><div><p class="s">Te costó</p><p class="num">${soles(r.c)}</p></div><div><p class="s">Ganaste</p><p class="num ojo">${soles(r.g)}</p></div></div><div class="tres dosp"><div><p class="num">${soles(g.efectivo)}</p><p class="s">En efectivo</p></div><div><p class="num">${soles(g.yape)}</p><p class="s">Por Yape</p></div></div>${g.n?`<p class="ojo" style="margin:8px 0">${g.n===1?'A 1 venta le falta':'A '+g.n+' ventas les falta'} la forma de pago (${soles(g.falta)}). Tócala abajo para marcarla.</p>`:''}${r.sin.length?`<p class="ojo">La ganancia no cuenta ${h(r.sin.join(', '))}: falta su costo.</p>`:''}
- <table><thead><tr><th>Producto</th><th>Cant.</th><th>Vendiste</th><th>Ganaste</th></tr></thead><tbody>${porProducto(vs).map(o=>`<tr><td>${h(o.nombre)}</td><td>${o.cant}</td><td>${o.t.toFixed(2)}</td><td>${o.ok?o.g.toFixed(2):'?'}</td></tr>`).join('')}</tbody></table><h2 style="font-size:20px">${vs.length===1?'1 venta':vs.length+' ventas'}</h2>${vs.map(v=>`<button class="venta" data-a="editarV" data-v="${v.id}"><span class="s">${h(hora(v.at))}</span><span>${v.cant} ${h(v.nombre)}<br><span class="${PAGOS[v.pago]?'s':'ojo'}">${PAGOS[v.pago]||'Falta la forma de pago'}</span></span><b>${soles(v.cant*v.precio)}</b></button>`).join('')}`;
+ <table><thead><tr><th>Producto</th><th>Cant.</th><th>Vendiste</th><th>Ganaste</th></tr></thead><tbody>${porProducto(vs).map(o=>`<tr><td>${h(o.nombre)}</td><td>${o.cant}</td><td>${o.t.toFixed(2)}</td><td>${o.ok?o.g.toFixed(2):'?'}</td></tr>`).join('')}</tbody></table><h2 style="font-size:20px">${cs.length===1?'1 venta':cs.length+' ventas'}</h2>${cs.map(([k,l])=>{const p=pagoDe(l);return`<button class="venta" data-a="editarC" data-k="${h(k)}"><span class="s">${h(hora(l[l.length-1].at))}</span><span>${l.slice().reverse().map(v=>h(v.cant+' '+v.nombre)).join('<br>')}<br><span class="${p?'s':'ojo'}">${PAGOS[p]||'Falta la forma de pago'}</span></span><b>${soles(total(l))}</b></button>`}).join('')}`;
 }
 
 /* ---- vender ---- */
+function cuentaActual(){if(!abierta)fijar(uid(),'');return abierta}
 function anotar(c,pid){
  const hacer=()=>{const p=P[pid];c.pregunta='';c.todos=false;const v=V[c.vid];c.vid??=uid();
-  const l=cards.filter(x=>x!==c&&!x.pregunta&&!x.leyendo);for(const x of l.slice(2))cards=cards.filter(y=>y!==x);
-  navigator.vibrate?.(60);poner('ventas',{...(v?.pago?{pago:v.pago}:{}),id:c.vid,at:v?.at||Date.now(),pid,nombre:p.nombre,cant:v?.cant||1,precio:p.precio,costo:p.costo??null})};
+  navigator.vibrate?.(60);poner('ventas',{...(v?.pago?{pago:v.pago}:{}),cuenta:v?ctaDe(v):cuentaActual(),id:c.vid,at:v?.at||Date.now(),pid,nombre:p.nombre,cant:v?.cant||1,precio:p.precio,costo:p.costo??null})};
  P[pid].precio==null?formProd(pid,{},hacer):hacer()}
 async function vendida(lienzo){
  const c={id:uid(),foto:mini(lienzo),leyendo:true,ops:[]};cards.unshift(c);vender();
@@ -141,9 +157,14 @@ function formProd(id,ini={},luego){
  for(const i of['fC','fG'])$(i).onchange=e=>{const fs=[...e.target.files];e.target.value='';sumar(fs)};
  const gan=()=>{const n=num($('fQ').value),k=num($('fK').value),pr=num($('fP').value);const c=k==null?null:$('fU').value==='t'?(n?k/n:null):k;$('fR').textContent=c!=null&&pr!=null?(pr>=c?`Ganas ${soles(pr-c)} en cada uno.`:`Pierdes ${soles(c-pr)} en cada uno.`):''};
  D.firstElementChild.oninput=gan;ver();gan()}
-function formVenta(id){const v=V[id];if(!v)return;abrir(`<form><h2>${h(v.nombre)}</h2><p class="s">Venta de las ${h(hora(v.at))}</p><div class="dos"><label>¿Cuántos?<input id="vC" inputmode="numeric" autocomplete="off" value="${v.cant}"></label><label>Precio de cada uno<input id="vP" inputmode="decimal" autocomplete="off" value="${v.precio}"></label></div><label>¿Cómo te pagó?<select id="vM"><option value="">Sin marcar</option>${Object.entries(PAGOS).map(([k,t])=>`<option value="${k}" ${v.pago===k?'selected':''}>${t}</option>`).join('')}</select></label><p class="err" id="fE" role="alert"></p><div class="fin"><button type="button" class="txt izq" data-a="borrarV" data-v="${id}">Borrar venta</button><button type="button" data-a="cerrar">Cancelar</button><button class="pri">Guardar</button></div></form>`,()=>{const n=Math.round(num($('vC').value)||0),p=num($('vP').value);if(!n||p==null)return $('fE').textContent='Revisa los números.';const m=$('vM').value;D.close();const o={...v,cant:n,precio:p};if(m)o.pago=m;else delete o.pago;poner('ventas',o)})}
-
-function formQR(id){const v=V[id];if(!v)return;abrir(`<form class="qr"><p>Yapea</p><p class="num monto">${soles(v.cant*v.precio)}</p><img src="${h(miQR)}" alt="QR de Yape para pagar">${miYape?`<p>o al <b class="num">${h(verYape())}</b></p>`:''}<button class="pri">Listo</button></form>`,()=>D.close())}
+function formCuenta(k){const l=lineas(k);if(!l.length)return;const pg=pagoDe(l);
+ abrir(`<form><h2>Venta de las ${h(hora(l[0].at))}</h2>${l.map((v,i)=>`<div><b>${h(v.nombre)}</b><div class="dos" style="margin-top:6px"><label>¿Cuántos?<input id="vC${i}" inputmode="numeric" autocomplete="off" value="${v.cant}"></label><label>Precio de cada uno<input id="vP${i}" inputmode="decimal" autocomplete="off" value="${v.precio}"></label></div></div>`).join('')}
+ <div class="total"><span>Total</span><span class="num" id="vT"></span></div><label>¿Cómo te pagó?<select id="vM"><option value="">Sin marcar</option>${Object.entries(PAGOS).map(([m,t])=>`<option value="${m}" ${pg===m?'selected':''}>${t}</option>`).join('')}</select></label>
+ <p class="err" id="fE" role="alert"></p><div class="fin"><button type="button" class="txt izq" data-a="borrarC" data-k="${h(k)}">Borrar venta</button><button type="button" data-a="cerrar">Cancelar</button><button class="pri">Guardar</button></div></form>`,()=>{
+  const n=l.map((_,i)=>num($('vC'+i).value)),p=l.map((_,i)=>num($('vP'+i).value)),m=$('vM').value;if([...n,...p].some(x=>x==null))return $('fE').textContent='Revisa los números.';
+  const q=l.map((v,i)=>{const o={...v,cant:Math.round(n[i]),precio:p[i]};if(m)o.pago=m;else delete o.pago;return o});D.close();ponerVentas(q.filter(v=>v.cant>0),q.filter(v=>!v.cant).map(v=>v.id))});
+ const suma=()=>$('vT').textContent=soles(l.reduce((a,_,i)=>a+Math.round(num($('vC'+i).value)||0)*(num($('vP'+i).value)||0),0));D.firstElementChild.oninput=suma;suma()}
+function formQR(k){const l=lineas(k);if(!l.length)return;abrir(`<form class="qr"><p>Yapea</p><p class="num monto">${soles(total(l))}</p><img src="${h(miQR)}" alt="QR de Yape para pagar">${miYape?`<p>o al <b class="num">${h(verYape())}</b></p>`:''}<button class="pri">Listo</button></form>`,()=>D.close())}
 
 /* ---- copias ---- */
 const a64=u=>{let s='';for(const x of new Uint8Array(u.buffer))s+=String.fromCharCode(x);return btoa(s)},de64=s=>Int8Array.from(atob(s),c=>c.charCodeAt(0)<<24>>24);
@@ -151,21 +172,21 @@ async function entregar(texto,nombre,tipo){const f=new File([texto],nombre,{type
  try{if(navigator.canShare?.({files:[f]})&&/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);avisar('Copia guardada en tus descargas.')}
 async function restaurar(f){try{const d=JSON.parse(await f.text());if(d.app!=='ventas-plaza'||!Array.isArray(d.productos)||!Array.isArray(d.ventas))throw 0;
-  const lim=x=>/^[\w-]+$/.test(x?.id),ps=d.productos.filter(lim).map(p=>({id:p.id,nombre:String(p.nombre),llevo:Number(p.llevo)||0,precio:num(p.precio),costo:p.costo==null?null:num(p.costo),foto:/^data:image\/jpeg;base64,/.test(p.foto)?p.foto:null,huellas:(p.huellas||[]).map(de64)})),vs=d.ventas.filter(x=>lim(x)&&lim({id:x.pid})).map(v=>({id:v.id,at:Number(v.at),pid:v.pid,nombre:String(v.nombre),cant:Number(v.cant)||0,precio:num(v.precio)||0,costo:v.costo==null?null:num(v.costo),...(Object.hasOwn(PAGOS,v.pago)?{pago:v.pago}:{})}));
+  const lim=x=>/^[\w-]+$/.test(x?.id),ps=d.productos.filter(lim).map(p=>({id:p.id,nombre:String(p.nombre),llevo:Number(p.llevo)||0,precio:num(p.precio),costo:p.costo==null?null:num(p.costo),foto:/^data:image\/jpeg;base64,/.test(p.foto)?p.foto:null,huellas:(p.huellas||[]).map(de64)})),vs=d.ventas.filter(x=>lim(x)&&lim({id:x.pid})).map(v=>({id:v.id,at:Number(v.at),pid:v.pid,nombre:String(v.nombre),cant:Number(v.cant)||0,precio:num(v.precio)||0,costo:v.costo==null?null:num(v.costo),...(Object.hasOwn(PAGOS,v.pago)?{pago:v.pago}:{}),...(lim({id:v.cuenta})?{cuenta:v.cuenta}:{})}));
   abrir(`<form><h2>Recuperar copia</h2><p>La copia tiene ${ps.length} productos y ${vs.length} ventas. Va a reemplazar lo que hay ahora en este teléfono.</p><div class="fin"><button type="button" data-a="cerrar">Cancelar</button><button class="pri">Reemplazar</button></div></form>`,async()=>{D.close();try{await tx('readwrite',t=>{for(const[c,l]of[['productos',ps],['ventas',vs]]){const s=t.objectStore(c);s.clear();l.forEach(x=>s.put(x))}});if(d.yape){guardaYape(d.yape);$('miYape').value=miYape}if(/^data:image\/png;base64,[\w+/=]+$/.test(d.qr)){guardaQR(d.qr);verQR()}await cargar();avisar('Copia recuperada.')}catch{avisar('No se pudo recuperar la copia.',0)}})
  }catch{avisar('Ese archivo no es una copia de esta app.')}}
 
 /* ---- acciones ---- */
 const seguro=el=>{if(el.dataset.si)return true;el.dataset.si=1;el.textContent='¿Seguro? Toca otra vez';return false};
-const cambia=(c,n)=>{const v=V[c.vid];if(v.cant+n>0)poner('ventas',{...v,cant:v.cant+n})};
-const A={abrirCam,disparar(){const v=$('video');if(v.videoWidth)vendida(cuadro(v,v.videoWidth,v.videoHeight))},nuevo(){formProd()},cerrar(){D.close()},editar(b){formProd(b.p)},editarV(b){formVenta(b.v)},
- dia(b){diaSel=b.d;ventas()},tocar(b){const c={id:uid(),ops:[]};const p=P[b.p];if(p.precio!=null)cards.unshift(c);else return formProd(b.p,{},()=>{cards.unshift(c);anotar(c,b.p)});anotar(c,b.p);$('cards').scrollIntoView({behavior:'smooth',block:'center'})},
- pagar(b,c){const v=V[c.vid];if(v&&v.pago!==b.m)poner('ventas',{...v,pago:b.m});if(v&&b.m==='yape'&&miQR)formQR(c.vid)},
- qr(b){formQR(b.v)},
- mas(b,c){cambia(c,1)},menos(b,c){cambia(c,-1)},deshacer(b,c){quitar('ventas',c.vid)},soltar(b,c){const v=c.vid;cards=cards.filter(x=>x!==c);v?quitar('ventas',v):vender()},
+const cambia=(id,n)=>{const v=V[id];if(v&&v.cant+n>0)poner('ventas',{...v,cant:v.cant+n})};
+const A={abrirCam,disparar(){const v=$('video');if(v.videoWidth)vendida(cuadro(v,v.videoWidth,v.videoHeight))},nuevo(){formProd()},cerrar(){D.close()},editar(b){formProd(b.p)},editarC(b){formCuenta(b.k)},
+ dia(b){diaSel=b.d;ventas()},tocar(b){const ya=lineas(abierta).find(v=>v.pid===b.p&&!cards.some(x=>x.vid===v.id&&x.q));if(ya)return cambia(ya.id,1);const c={id:uid(),ops:[]};const p=P[b.p];if(p.precio!=null)cards.unshift(c);else return formProd(b.p,{},()=>{cards.unshift(c);anotar(c,b.p)});anotar(c,b.p)},
+ pagar(b){const k=abierta,l=lineas(k);if(!l.length)return;fijar('',k);ponerVentas(l.map(v=>({...v,pago:b.m})));if(b.m==='yape'&&miQR)formQR(k)},
+ otro(){fijar('',abierta);pintar()},corregir(){if(lineas(abierta).length)return;fijar(ultima,'');pintar()},qr(b){formQR(b.k)},
+ mas(b){cambia(b.v,1)},menos(b){cambia(b.v,-1)},quitarL(b){cards=cards.filter(x=>x.vid!==b.v);quitar('ventas',b.v)},soltar(b,c){const v=c.vid;cards=cards.filter(x=>x!==c);v?quitar('ventas',v):vender()},
  noera(b,c){c.pregunta='¿Cuál era?';c.ops=c.ops.filter(i=>i!==V[c.vid]?.pid);c.todos=!c.ops.length;vender()},todos(b,c){c.todos=true;vender()},
  elegir(b,c){anotar(c,b.p);aprender(b.p,c.q,c.foto)},crear(b,c){formProd(null,{fx:c.q?[{foto:c.foto,q:c.q}]:[]},id=>anotar(c,id))},
- borrarP(b,_,el){if(seguro(el)){D.close();quitar('productos',b.p)}},borrarV(b,_,el){if(seguro(el)){D.close();quitar('ventas',b.v)}},
+ borrarP(b,_,el){if(seguro(el)){D.close();quitar('productos',b.p)}},borrarC(b,_,el){if(seguro(el)){D.close();ponerVentas([],lineas(b.k).map(v=>v.id))}},
  copia(){entregar(JSON.stringify({app:'ventas-plaza',fecha:new Date().toISOString(),yape:miYape,qr:miQR,productos:Object.values(P).map(p=>({...p,huellas:(p.huellas||[]).map(a64)})),ventas:Object.values(V)}),'ventas-plaza-'+diaDe(Date.now())+'.json','application/json')},
  async resumen(b,_,el){const vs=dias()[diaSel],r=resumir(vs),g=porPago(vs),t=`Ventas ${nomDia(diaSel,1).replace('Hoy, ','')}\n`+porProducto(vs).map(o=>`${o.cant} ${o.nombre}: ${soles(o.t)}`).join('\n')+`\n\nVendido: ${soles(r.t)}\nEfectivo: ${soles(g.efectivo)}\nYape: ${soles(g.yape)}`+(g.n?`\nSin marcar: ${soles(g.falta)}`:'')+`\nCosto: ${soles(r.c)}\nGanancia: ${soles(r.g)}`+(r.sin.length?`\n(sin contar ${r.sin.join(', ')}: falta su costo)`:'');
   try{if(navigator.share&&/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))await navigator.share({text:t});else{await navigator.clipboard.writeText(t);avisar('Resumen copiado.')}}catch(e){if(e.name!=='AbortError')avisar('No se pudo compartir.')}}};

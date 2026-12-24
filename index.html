@@ -49,6 +49,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0 24px;font-size:16px}th{fo
 .pago{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.pago button{border:2px solid var(--line);min-height:52px}.pago .efectivo[aria-pressed=true]{background:#1d7a3e;border-color:#1d7a3e;color:#fff}.pago .yape[aria-pressed=true]{background:#742384;border-color:#742384;color:#fff}
 .dosp{grid-template-columns:repeat(2,minmax(0,1fr))}.dosp .num{font-size:24px}
 dialog form.qr{justify-items:center;text-align:center;gap:10px}.qr .monto{font-size:44px}.qr img{width:min(100%,380px,56dvh);height:auto;border-radius:14px;background:#fff}.qr .pri{width:100%}
+.cuenta{border:2px solid var(--act);border-radius:16px;padding:16px 14px}.total{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:19px;margin-top:12px}.total .num{font-size:34px}.hecha{background:var(--tint);border-radius:14px;padding:14px;margin-top:14px}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}nav div{max-width:640px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 nav a{padding:13px 4px 15px;text-align:center;text-decoration:none;color:var(--soft);font-weight:600;border-top:4px solid transparent}nav a[aria-current]{color:var(--act);border-color:var(--act)}
 dialog{border:0;border-radius:18px;padding:20px 18px;width:min(480px,calc(100vw - 20px));max-height:92dvh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#1b0a0ecc}
@@ -79,5 +80,5 @@ dialog form{display:grid;gap:16px}.dos{display:grid;grid-template-columns:repeat
 </main>
 <nav aria-label="Secciones"><div><a href="#vender">Vender</a><a href="#inventario">Inventario</a><a href="#ventas">Ventas</a></div></nav>
 <dialog id="dlg"></dialog>
-<script type="module" src="app.js?v=20261224b"></script>
+<script type="module" src="app.js?v=20261224c"></script>
 </body></html>
